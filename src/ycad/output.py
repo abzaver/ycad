@@ -31,6 +31,14 @@ def label_of(name: str, model: dict) -> str | None:
     return props.get("Label", (name, ""))[0] or name
 
 
+def labels_of(model: dict) -> dict[str, str]:
+    """Every object's label. Worked out once per file: big boards have thousands."""
+    if "labels" not in model:
+        model["labels"] = {n: label_of(n, model) or n for n in model["props"]}
+        model["label_counts"] = Counter(model["labels"].values())
+    return model["labels"]
+
+
 def title_of(name: str, old: dict, new: dict) -> str:
     """How an object is named in the output: its label, noting a rename.
 
@@ -40,7 +48,8 @@ def title_of(name: str, old: dict, new: dict) -> str:
     before, after = label_of(name, old), label_of(name, new)
     label = after or before or name
     model = new if after else old
-    twins = [n for n in model["props"] if n != name and label_of(n, model) == label]
+    labels_of(model)
+    twins = model["label_counts"][label] > 1
     if twins and label != name:  # the original keeps its plain name
         label = f"{label} ({name})"
     # Your name first, then what it is in brackets: Base plate [Pad].
@@ -107,7 +116,7 @@ def plain(value: str | None, unit: str, labels: dict) -> str:
     """A value ready to print: formatted, with object names shown as labels."""
     text = ftm(value)
     for name, label in labels.items():  # links use internal names: show yours
-        if name != label:
+        if name != label and name in text:  # the quick check first
             text = re.sub(rf"\b{re.escape(name)}\b", lambda _, lab=label: lab, text)
     return f"{text} {unit}".rstrip()
 
@@ -312,7 +321,7 @@ def render(
     hidden = Counter() if hidden is None else hidden
     pad = INDENT * depth
     title = title_of(name, old, new)
-    labels = {n: label_of(n, new) or n for n in new["props"]}
+    labels = labels_of(new)
     if name not in new["props"]:
         return [f"{pad}{RED}- {title}{RESET}"]
     if name not in old["props"]:
