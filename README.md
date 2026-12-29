@@ -61,8 +61,10 @@ Numbers show 2 decimals by default, like FreeCAD's display.
 - **Dimensions and constraints**, named by what they hold together: `Radius (Circle 1)` with `Value: 6.5 → 8 mm` under it, or `Coincident (Line 1 end, Line 2 start)`.
 - **Formulas and spreadsheets.** `Length (formula): Params.plate_t`, `Cell B1 (plate_t): 12 mm → 14 mm`.
 - **Readable values.** Dropdowns by name (`ThroughAll`, `M5x0.8`), materials by name (`Aluminum 6061-T6`), colours as hex, angles in degrees, links as the faces and edges they point at.
+- **Rows, not row numbers.** Insert a spreadsheet row and only that row shows, not everything below it.
 - **What new features are set to.** A new Fillet shows its radius and edges, a new Hole its thread.
 - **Never silent.** A change ycad has no readable text for still gets a line (`Template: changed, but ycad can't show how`), and what is left out on purpose, like computed shapes, is counted at the end. `--all` lists it.
+- **Short where it can be.** A long new sketch is summed up with its dimensions, and a re-exported board is one line, not a thousand. `--all` has the rest.
 - **The file's own settings.** Author, license and unit system, under `[Document]`.
 - **No noise.** Values are compared the way they're displayed, so `0.0` vs `-0.0` and settings FreeCAD flips on its own never show up.
 - **New and deleted files work like git.** A file that isn't committed yet shows as all new, a deleted one as all removed.
@@ -95,7 +97,7 @@ An `.FCStd` file is a zip. Inside, `Document.xml` is the design recipe: every ob
 
 ```bash
 uv sync
-uv run pytest                                  # 67 tests
+uv run pytest                                  # 86 tests
 uv run ruff check . && uv run ruff format --check .
 ```
 
@@ -109,6 +111,7 @@ src/ycad/
     fcstd.py          opens a .FCStd: zip -> Document.xml -> objects + model tree
     values.py         turns each stored value into readable text
     sketch.py         shapes and constraints inside sketches
+    cells.py          lines up spreadsheet rows between versions
     raw.py            the safety net: finds changes nothing else printed
     output.py         prints the diff as a tree
     freecad_lists.py  dropdown + constraint lists from FreeCAD 1.1.4
@@ -126,7 +129,6 @@ docs/demo.svg         the picture at the top
 
 - `git ycad log` to see a design's history
 - More CAD formats and file types beyond FreeCAD's `.FCStd`, so ycad works for more people
-- No colour codes when the output goes to a file or another program
 - Stable edge names, so a fillet's edges don't seem to change when an earlier feature does
 
 ---

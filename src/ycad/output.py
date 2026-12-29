@@ -241,6 +241,33 @@ def item_lines(old_items: dict, new_items: dict, depth: int) -> list[str]:
     return lines
 
 
+# A new sketch with more lines than this is summed up instead.
+LONG_SKETCH = 12
+
+
+def new_sketch(shapes: dict, constraints: dict, depth: int, full: bool) -> list[str]:
+    """What a new sketch holds: everything if it is small, else totals and
+    its dimensions, the part of a sketch a person decides on."""
+    if full or len(shapes) + len(constraints) <= LONG_SKETCH:
+        return item_lines({}, shapes, depth) + item_lines({}, constraints, depth)
+
+    def totals(items: list[str]) -> str:
+        counts = Counter(items)
+        return ", ".join(f"{kind} × {n}" for kind, n in counts.items())
+
+    dimensions = {k: v for k, v in constraints.items() if "value" in v}
+    rules = [
+        k.split(" (")[0].split('" ')[-1] for k in constraints if k not in dimensions
+    ]
+    pad = f"{INDENT * depth}{GREEN}+ "
+    lines = []
+    if shapes:
+        lines.append(f"{pad}{totals([s.rsplit(' ', 1)[0] for s in shapes])}{RESET}")
+    if rules:
+        lines.append(f"{pad}{totals(rules)} (--all lists them){RESET}")
+    return lines + item_lines({}, dimensions, depth)
+
+
 def children_of(name: str, old: dict, new: dict) -> list[str]:
     """Children in the new tree, plus any that were removed (from the old tree)."""
     kids = list(new["tree"].get(name, []))
@@ -380,8 +407,9 @@ def render(
         # Show its key settings and what came with it (a Pad brings its sketch).
         lines = [f"{pad}{GREEN}+ {title}{RESET}"]
         lines += new_settings(name, new, depth + 1, labels)
-        lines += item_lines({}, new["shapes"].get(name, {}), depth + 1)
-        lines += item_lines({}, new["constraints"].get(name, {}), depth + 1)
+        shapes = new["shapes"].get(name, {})
+        constraints = new["constraints"].get(name, {})
+        lines += new_sketch(shapes, constraints, depth + 1, show_all)
         for child in new["tree"].get(name, []):
             lines += render(child, old, new, depth + 1, None, hidden, show_all)
         return lines
