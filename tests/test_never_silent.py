@@ -111,6 +111,24 @@ def test_moving_between_groups_is_reported(capsys):
     assert capsys.readouterr().out.count("Group: changed") == 2
 
 
+def test_document_settings_are_compared(capsys):
+    def doc(**settings: str) -> dict:
+        element = ET.Element("Object", name="(document)", type="App::Document")
+        props = ET.SubElement(element, "Properties")
+        for name, value in settings.items():
+            prop = ET.SubElement(
+                props, "Property", name=name, type="App::PropertyString"
+            )
+            ET.SubElement(prop, "String", value=value)
+        return read_model([element])
+
+    old = doc(Label="bracket", License="", LastModifiedDate="Monday")
+    show_changes(old, doc(Label="bracket", License="MIT", LastModifiedDate="Tuesday"))
+    printed = capsys.readouterr().out
+    assert printed.startswith("bracket [Document]\n    License: ")
+    assert "Not shown: save dates and ids: 1." in printed
+
+
 def with_shape(path, kind: str, content: str) -> dict:
     """A one-object file whose shape is kept in a separate file, as FreeCAD does."""
     xml = (

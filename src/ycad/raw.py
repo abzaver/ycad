@@ -28,6 +28,17 @@ HIDDEN_NAMES = {
 }
 
 
+# The file's own settings are read as an object with this name.
+DOCUMENT = "(document)"
+
+
+# What FreeCAD stamps on the file at every save.
+HIDDEN_ON_DOCUMENT = {
+    name: "save dates and ids"
+    for name in ("LastModifiedDate", "LastModifiedBy", "CreationDate", "Uid", "Id")
+}
+
+
 # Objects without a recipe: their shape came from outside (a STEP import),
 # so it is the design itself, not a computed result.
 IMPORTED_KINDS = {"Part::Feature"}
@@ -99,6 +110,8 @@ def read_raw(objects: list[ET.Element], files: dict | None = None) -> dict:
         for prop in obj.findall("Properties/Property"):
             name, ptype = prop.get("name", ""), prop.get("type", "")
             hidden = HIDDEN_NAMES.get(name) or HIDDEN_TYPES.get(ptype)
+            if kind == "App::Document":
+                hidden = HIDDEN_ON_DOCUMENT.get(name)
             if name == "Shape" and kind in IMPORTED_KINDS:
                 hidden = None
             props[name] = {"form": stored_form(prop, files), "hidden": hidden}

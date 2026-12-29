@@ -63,6 +63,7 @@ Numbers show 2 decimals by default, like FreeCAD's display.
 - **Readable values.** Dropdowns by name (`ThroughAll`, `M5x0.8`), materials by name (`Aluminum 6061-T6`), colours as hex, angles in degrees, links as the faces and edges they point at.
 - **What new features are set to.** A new Fillet shows its radius and edges, a new Hole its thread.
 - **Never silent.** A change ycad has no readable text for still gets a line (`Template: changed, but ycad can't show how`), and what is left out on purpose, like computed shapes, is counted at the end. `--all` lists it.
+- **The file's own settings.** Author, license and unit system, under `[Document]`.
 - **No noise.** Values are compared the way they're displayed, so `0.0` vs `-0.0` and settings FreeCAD flips on its own never show up.
 - **New and deleted files work like git.** A file that isn't committed yet shows as all new, a deleted one as all removed.
 

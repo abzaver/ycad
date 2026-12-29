@@ -7,7 +7,7 @@ import re
 import xml.etree.ElementTree as ET
 import zipfile
 
-from ycad.raw import read_raw
+from ycad.raw import DOCUMENT, HIDDEN_ON_DOCUMENT, read_raw
 from ycad.sketch import read_constraints, read_shapes
 from ycad.values import (
     UNITS_BY_TYPE,
@@ -76,9 +76,7 @@ def load_objects(
     # Document.xml lists every object twice: names only in <Objects>, then
     # the real data in <ObjectData>. Only the data matters.
     data = root.find("ObjectData")
-    if data is None:
-        return [], files
-    objects = data.findall("Object")
+    objects = [] if data is None else data.findall("Object")
     # Each object's type (Pad, Pocket, Sketch...) is only written in the
     # names-only list, so copy it onto the data objects.
     listing = root.find("Objects")
@@ -86,6 +84,13 @@ def load_objects(
     types = {o.get("name"): o.get("type", "") for o in names_only}
     for obj in objects:
         obj.set("type", types.get(obj.get("name"), "") or obj.get("type", ""))
+    # The file's own settings (author, license, units...) are stored like an
+    # object's: treat them as one more object, first in the tree.
+    settings = root.find("Properties")
+    if settings is not None:
+        document = ET.Element("Object", name=DOCUMENT, type="App::Document")
+        document.append(settings)
+        objects = [document, *objects]
     return objects, files
 
 
@@ -128,6 +133,8 @@ def read_property(prop: ET.Element, kind: str) -> dict:
     name = prop.get("name", "")
     ptype = prop.get("type", "")  # "" if missing, so it is always text
     skip = name in SKIPPED_NAMES or name in LIST_CONTAINERS
+    if kind == "Document" and name in HIDDEN_ON_DOCUMENT:
+        return {}
     if ptype in SKIPPED_TYPES or (name, ptype) in LISTED_ELSEWHERE or skip:
         return {}
     tag = prop.find("*")  # "*" = its first child tag
