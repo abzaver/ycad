@@ -4,6 +4,7 @@ and FreeCAD's model tree (which object sits inside which).
 
 import io
 import re
+import struct
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -45,6 +46,40 @@ class YcadError(Exception):
     """A problem to tell the user in one plain line (no Python traceback)."""
 
 
+# Lists FreeCAD keeps in a file of their own, and how many numbers make one item.
+LIST_FILES = {"FloatList": 1, "VectorList": 3, "PlacementList": 7}
+
+
+def unpack_lists(root: ET.Element, z: zipfile.ZipFile) -> None:
+    """Put lists stored in separate files back into the XML, item by item.
+
+    Such a file is a count, then that many items as plain numbers (single or
+    double precision). One that doesn't fit is left alone: its checksum still
+    shows that it changed.
+    """
+    for kind, size in LIST_FILES.items():
+        for tag in root.iter(kind):
+            name = tag.get("file")
+            if not name or name not in z.namelist():
+                continue
+            data = z.read(name)
+            if len(data) < 4:
+                continue
+            total = struct.unpack_from("<I", data)[0] * size
+            code = {4 + 4 * total: "f", 4 + 8 * total: "d"}.get(len(data))
+            if not total or code is None:
+                continue
+            numbers = struct.unpack_from(f"<{total}{code}", data, 4)
+            for i in range(0, total, size):
+                item = [
+                    f"{n:.7g}" if code == "f" else str(n) for n in numbers[i:][:size]
+                ]
+                if size == 1:
+                    ET.SubElement(tag, "Item", value=item[0])
+                else:
+                    ET.SubElement(tag, "Item", {f"n{k}": n for k, n in enumerate(item)})
+
+
 def load_objects(
     path: str | io.BytesIO, name: str = ""
 ) -> tuple[list[ET.Element], dict]:
@@ -58,7 +93,8 @@ def load_objects(
         with zipfile.ZipFile(path) as z:
             source = z.read("Document.xml")
             files = {i.filename: f"{i.CRC:08x}" for i in z.infolist()}
-        root = ET.fromstring(source)
+            root = ET.fromstring(source)
+            unpack_lists(root, z)
     except FileNotFoundError:
         raise YcadError(f"{name}: no such file") from None
     except IsADirectoryError:
