@@ -5,6 +5,7 @@ names, red -> green values and one-line summaries of added things.
 import re
 from collections import Counter
 
+from ycad.cells import line_up
 from ycad.raw import TOO_SMALL, is_same, looks_same
 from ycad.values import friendly, ftm
 
@@ -268,8 +269,8 @@ def is_shown(prop: str, name: str, old: dict, new: dict) -> bool:
         # Added and removed items have their own lines. What is left must be
         # the same items in the same order, or something moved.
         return kept_items(prop, name, old, new) == kept_items(prop, name, new, old)
-    before = old["parts"][name].get(prop, {})
     after = new["parts"][name].get(prop, {})
+    before = line_up(old["parts"][name].get(prop, {}), after)
     return any(
         ftm(before.get(key, (None, ""))[0]) != ftm(after.get(key, (None, ""))[0])
         for key in before | after
@@ -291,7 +292,9 @@ def unread_changes(
         if is_same(a, b) or is_shown(prop, name, old, new):
             continue
         reason = (b or a or {})["hidden"]
-        if reason is None and looks_same(a, b):
+        if reason is None and prop == "cells":
+            reason = "spreadsheet rows that only moved"
+        elif reason is None and looks_same(a, b):
             reason = TOO_SMALL
         if reason and not show_all:
             hidden[reason] += 1
@@ -334,7 +337,8 @@ def render(
             lines += render(child, old, new, depth + 1, None, hidden, show_all)
         return lines
 
-    before, after = old["props"][name], new["props"][name]
+    after = new["props"][name]
+    before = line_up(old["props"][name], after)
     lines = changed_lines(before, after, depth + 1, labels=labels, inherited=inherited)
     # Pass this object's inherited changes down, so children don't repeat them.
     passed = dict(inherited or {})
