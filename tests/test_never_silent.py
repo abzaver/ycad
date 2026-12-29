@@ -12,7 +12,7 @@ import pytest
 from helpers import FIXTURES, NICHE, diff_niche, make_doc, obj, tag_of
 
 from ycad.fcstd import load_objects, read_file, read_model
-from ycad.output import show_changes
+from ycad.output import ARROW, show_changes
 from ycad.raw import is_bookkeeping
 
 
@@ -93,7 +93,9 @@ def test_reordered_features_are_reported(capsys):
         group.remove(first)
         group.append(first)
 
-    assert "Group: changed" in diff_niche(capsys, edit)
+    printed = diff_niche(capsys, edit)
+    assert "    Group: order: " in printed
+    assert f" {ARROW} " in printed
 
 
 def test_moving_between_groups_is_reported(capsys):
@@ -108,7 +110,9 @@ def test_moving_between_groups_is_reported(capsys):
         )
 
     show_changes(doc("C", ""), doc("", "C"))
-    assert capsys.readouterr().out.count("Group: changed") == 2
+    assert capsys.readouterr().out == (
+        "A\n    Group: moved out: C\n\nB\n    Group: moved in: C\n"
+    )
 
 
 def test_document_settings_are_compared(capsys):
@@ -152,6 +156,27 @@ def test_imported_shape_is_reported(capsys, tmp_path):
     new = with_shape(tmp_path / "new.FCStd", "Part::Feature", "two")
     show_changes(old, new)
     assert "Shape: changed, but" in capsys.readouterr().out
+
+
+def test_many_imported_shapes_share_a_line(capsys):
+    def board(content: str) -> dict:
+        shape = '<Property name="Shape" type="Part::PropertyPartShape">'
+        parts = make_doc(
+            *(
+                obj(f"R{n}", f"R{n}", f'{shape}<Part file="{n}"/></Property>')
+                for n in range(8)
+            )
+        )
+        for part in parts:
+            part.set("type", "Part::Feature")
+        return read_model(parts, {str(n): f"{content}{n}" for n in range(8)})
+
+    show_changes(board("a"), board("b"))
+    assert capsys.readouterr().out == (
+        "Imported shapes changed: 8 (R0, R1, R2, R3, R4...). Use --all to list them.\n"
+    )
+    show_changes(board("a"), board("b"), show_all=True)
+    assert capsys.readouterr().out.count("Shape: changed") == 8
 
 
 def test_computed_shape_is_only_counted(capsys, tmp_path):

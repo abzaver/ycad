@@ -257,6 +257,48 @@ def kept_items(prop: str, name: str, model: dict, other: dict) -> list[str]:
     return [i for i in items if i in model["props"] and i in other["props"]]
 
 
+def group_change(prop: str, name: str, old: dict, new: dict, labels: dict) -> str:
+    """How a group's surviving items moved: in, out, or into another order."""
+    before = kept_items(prop, name, old, new)
+    after = kept_items(prop, name, new, old)
+
+    def names(items: list[str]) -> str:
+        return ", ".join(labels.get(i, i) for i in items)
+
+    parts = []
+    if came := [i for i in after if i not in before]:
+        parts.append(f"moved in: {names(came)}")
+    if left := [i for i in before if i not in after]:
+        parts.append(f"moved out: {names(left)}")
+    before = [i for i in before if i in after]
+    after = [i for i in after if i in before]
+    if before != after:  # only the stretch that differs
+        while before and after and before[0] == after[0]:
+            before, after = before[1:], after[1:]
+        while before and after and before[-1] == after[-1]:
+            before, after = before[:-1], after[:-1]
+        parts.append(f"order: {names(before)} {ARROW} {names(after)}")
+    return "; ".join(parts)
+
+
+# More imported shapes than this get one line together: exporting a board
+# again rewrites every part on it.
+MANY_SHAPES = 5
+
+
+def imported_shapes(old: dict, new: dict) -> list[str]:
+    """Objects whose shape came from outside the file and is different now."""
+    return [
+        name
+        for name, props in new["raw"].items()
+        if name in old["raw"]
+        and "Shape" in props
+        and props["Shape"]["hidden"] is None
+        and not is_same(old["raw"][name].get("Shape"), props["Shape"])
+        and not looks_same(old["raw"][name].get("Shape"), props["Shape"])
+    ]
+
+
 def is_shown(prop: str, name: str, old: dict, new: dict) -> bool:
     """Does the readable part of the output already mention this property?"""
     if prop == "Geometry":
@@ -291,7 +333,14 @@ def unread_changes(
         a, b = before.get(prop), after.get(prop)
         if is_same(a, b) or is_shown(prop, name, old, new):
             continue
+        if prop in ("Group", "OriginFeatures"):
+            moves = group_change(prop, name, old, new, labels_of(new))
+            if moves:
+                lines.append(f"{INDENT * depth}{friendly(prop)}: {moves}")
+                continue
         reason = (b or a or {})["hidden"]
+        if reason is None and prop == "Shape" and name in new.get("many shapes", ()):
+            continue  # listed together at the end
         if reason is None and prop == "cells":
             reason = "spreadsheet rows that only moved"
         elif reason is None and looks_same(a, b):
@@ -374,10 +423,18 @@ def show_changes(old: dict, new: dict, show_all: bool = False) -> None:
     """
     blocks = []
     hidden: Counter = Counter()
+    shapes = imported_shapes(old, new)
+    many = not show_all and len(shapes) > MANY_SHAPES
+    new["many shapes"] = set(shapes) if many else set()
     for name in children_of("", old, new):
         lines = render(name, old, new, 0, None, hidden, show_all)
         if lines:
             blocks.append("\n".join(lines))
+    if many:
+        first = ", ".join(labels_of(new)[n] for n in shapes[:MANY_SHAPES])
+        blocks.append(
+            f"Imported shapes changed: {len(shapes)} ({first}...). Use --all to list them."
+        )
     if hidden:
         counts = ", ".join(f"{reason}: {n}" for reason, n in hidden.items())
         blocks.append(f"Not shown: {counts}. Use --all to list them.")
