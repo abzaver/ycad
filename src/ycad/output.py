@@ -3,7 +3,9 @@ names, red -> green values and one-line summaries of added things.
 """
 
 import re
+from collections import Counter
 
+from ycad.raw import TOO_SMALL, is_same, looks_same
 from ycad.values import friendly, ftm
 
 RED = "\033[31m"
@@ -238,17 +240,76 @@ def children_of(name: str, old: dict, new: dict) -> list[str]:
     return kids
 
 
+def kept_items(prop: str, name: str, model: dict, other: dict) -> list[str]:
+    """A group's items, in order, leaving out those only one version has."""
+    form = model["raw"][name].get(prop, {"form": []})["form"]
+    items = [value for tag, attr, value in form if (tag, attr) == ("Link", "value")]
+    return [i for i in items if i in model["props"] and i in other["props"]]
+
+
+def is_shown(prop: str, name: str, old: dict, new: dict) -> bool:
+    """Does the readable part of the output already mention this property?"""
+    if prop == "Geometry":
+        before, after = old["shapes"].get(name, {}), new["shapes"].get(name, {})
+        return bool(item_lines(before, after, 0))
+    if prop == "Constraints":
+        before = old["constraints"].get(name, {})
+        return bool(item_lines(before, new["constraints"].get(name, {}), 0))
+    if prop in ("Group", "OriginFeatures"):
+        # Added and removed items have their own lines. What is left must be
+        # the same items in the same order, or something moved.
+        return kept_items(prop, name, old, new) == kept_items(prop, name, new, old)
+    before = old["parts"][name].get(prop, {})
+    after = new["parts"][name].get(prop, {})
+    return any(
+        ftm(before.get(key, (None, ""))[0]) != ftm(after.get(key, (None, ""))[0])
+        for key in before | after
+    )
+
+
+def unread_changes(
+    name: str, old: dict, new: dict, depth: int, hidden: Counter, show_all: bool
+) -> list[str]:
+    """Changes that nothing else printed: a line each, or counted in hidden.
+
+    This is what keeps ycad honest: a property it can't read may look rough
+    here, but it never changes without a word.
+    """
+    before, after = old["raw"][name], new["raw"][name]
+    lines = []
+    for prop in [*before, *(p for p in after if p not in before)]:
+        a, b = before.get(prop), after.get(prop)
+        if is_same(a, b) or is_shown(prop, name, old, new):
+            continue
+        reason = (b or a or {})["hidden"]
+        if reason is None and looks_same(a, b):
+            reason = TOO_SMALL
+        if reason and not show_all:
+            hidden[reason] += 1
+            continue
+        note = f" ({reason})" if reason else ", but ycad can't show how"
+        lines.append(f"{INDENT * depth}{friendly(prop)}: changed{note}")
+    return lines
+
+
 # Settings a feature takes over from its Body: shown once, on the Body.
 INHERITED_PROPS = {"ShapeMaterial"}
 
 
 def render(
-    name: str, old: dict, new: dict, depth: int, inherited: dict | None = None
+    name: str,
+    old: dict,
+    new: dict,
+    depth: int,
+    inherited: dict | None = None,
+    hidden: Counter | None = None,
+    show_all: bool = False,
 ) -> list[str]:
     """Lines for one object and everything inside it, or [] if nothing changed.
 
     Calls itself for each child: the same idea as walking folders in Java.
     """
+    hidden = Counter() if hidden is None else hidden
     pad = INDENT * depth
     title = title_of(name, old, new)
     labels = {n: label_of(n, new) or n for n in new["props"]}
@@ -261,7 +322,7 @@ def render(
         lines += item_lines({}, new["shapes"].get(name, {}), depth + 1)
         lines += item_lines({}, new["constraints"].get(name, {}), depth + 1)
         for child in new["tree"].get(name, []):
-            lines += render(child, old, new, depth + 1)
+            lines += render(child, old, new, depth + 1, None, hidden, show_all)
         return lines
 
     before, after = old["props"][name], new["props"][name]
@@ -277,8 +338,10 @@ def render(
     for kind in ("shapes", "constraints"):
         lines += item_lines(old[kind].get(name, {}), new[kind].get(name, {}), depth + 1)
 
+    lines += unread_changes(name, old, new, depth + 1, hidden, show_all)
+
     for child in children_of(name, old, new):
-        block = render(child, old, new, depth + 1, passed)
+        block = render(child, old, new, depth + 1, passed, hidden, show_all)
         # Inside a top-level object (like a Body), leave an empty line
         # between features so each one stands on its own.
         if block and lines and depth == 0:
@@ -290,15 +353,20 @@ def render(
     return [f"{pad}{title}", *lines] if lines or renamed else []
 
 
-def show_changes(old: dict, new: dict) -> None:
+def show_changes(old: dict, new: dict, show_all: bool = False) -> None:
     """Print what changed as an indented tree, in FreeCAD's build order.
 
-    Top-level objects (like each Body) are separated by a blank line.
+    Top-level objects (like each Body) are separated by a blank line. What is
+    left out on purpose is counted in the last line; show_all lists it instead.
     """
     blocks = []
+    hidden: Counter = Counter()
     for name in children_of("", old, new):
-        lines = render(name, old, new, 0)
+        lines = render(name, old, new, 0, None, hidden, show_all)
         if lines:
             blocks.append("\n".join(lines))
+    if hidden:
+        counts = ", ".join(f"{reason}: {n}" for reason, n in hidden.items())
+        blocks.append(f"Not shown: {counts}. Use --all to list them.")
     if blocks:
         print("\n\n".join(blocks))

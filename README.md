@@ -25,6 +25,7 @@ That installs `ycad` and `git-ycad`. Git finds `git-ycad` on its own, so `git yc
 | `git ycad diff part.FCStd` | what changed since the last commit |
 | `git ycad old.FCStd new.FCStd` | compare any two files |
 | `git ycad diff --decimals 4 part.FCStd` | show more (or fewer) decimals this once |
+| `git ycad diff --all part.FCStd` | also list what is normally only counted |
 | `git config ycad.decimals 3` | save a decimals setting for this repo (add `--global` for every repo) |
 
 Numbers show 2 decimals by default, like FreeCAD's display.
@@ -40,6 +41,7 @@ Numbers show 2 decimals by default, like FreeCAD's display.
 - **Formulas and spreadsheets.** `Length (formula): Params.plate_t`, `Cell B1 (plate_t): 12 mm → 14 mm`.
 - **Readable values.** Dropdowns by name (`ThroughAll`, `M5x0.8`), materials by name (`Aluminum 6061-T6`), colours as hex, angles in degrees, links as the faces and edges they point at.
 - **What new features are set to.** A new Fillet shows its radius and edges, a new Hole its thread.
+- **Never silent.** A change ycad has no readable text for still gets a line (`Template: changed, but ycad can't show how`), and what is left out on purpose, like computed shapes, is counted at the end. `--all` lists it.
 - **No noise.** Values are compared the way they're displayed, so `0.0` vs `-0.0` and settings FreeCAD flips on its own never show up.
 - **New and deleted files work like git.** A file that isn't committed yet shows as all new, a deleted one as all removed.
 
@@ -71,7 +73,7 @@ An `.FCStd` file is a zip. Inside, `Document.xml` is the design recipe: every ob
 
 ```bash
 uv sync
-uv run pytest                                  # 58 tests
+uv run pytest                                  # 67 tests
 uv run ruff check . && uv run ruff format --check .
 ```
 
@@ -85,6 +87,7 @@ src/ycad/
     fcstd.py          opens a .FCStd: zip -> Document.xml -> objects + model tree
     values.py         turns each stored value into readable text
     sketch.py         shapes and constraints inside sketches
+    raw.py            the safety net: finds changes nothing else printed
     output.py         prints the diff as a tree
     freecad_lists.py  dropdown + constraint lists from FreeCAD 1.1.4
     materials.py      material names by id

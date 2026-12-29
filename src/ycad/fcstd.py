@@ -7,6 +7,7 @@ import re
 import xml.etree.ElementTree as ET
 import zipfile
 
+from ycad.raw import read_raw
 from ycad.sketch import read_constraints, read_shapes
 from ycad.values import (
     UNITS_BY_TYPE,
@@ -44,8 +45,11 @@ class YcadError(Exception):
     """A problem to tell the user in one plain line (no Python traceback)."""
 
 
-def load_objects(path: str | io.BytesIO, name: str = "") -> list[ET.Element]:
-    """Open a .FCStd file (a path or an in-memory file) and return its objects.
+def load_objects(
+    path: str | io.BytesIO, name: str = ""
+) -> tuple[list[ET.Element], dict]:
+    """Open a .FCStd file (a path or an in-memory file) and return its objects,
+    plus a checksum for each of the other files inside the archive.
 
     Raises YcadError with a plain explanation if it isn't a usable FreeCAD file.
     """
@@ -53,6 +57,7 @@ def load_objects(path: str | io.BytesIO, name: str = "") -> list[ET.Element]:
     try:
         with zipfile.ZipFile(path) as z:
             source = z.read("Document.xml")
+            files = {i.filename: f"{i.CRC:08x}" for i in z.infolist()}
         root = ET.fromstring(source)
     except FileNotFoundError:
         raise YcadError(f"{name}: no such file") from None
@@ -72,7 +77,7 @@ def load_objects(path: str | io.BytesIO, name: str = "") -> list[ET.Element]:
     # the real data in <ObjectData>. Only the data matters.
     data = root.find("ObjectData")
     if data is None:
-        return []
+        return [], files
     objects = data.findall("Object")
     # Each object's type (Pad, Pocket, Sketch...) is only written in the
     # names-only list, so copy it onto the data objects.
@@ -81,7 +86,7 @@ def load_objects(path: str | io.BytesIO, name: str = "") -> list[ET.Element]:
     types = {o.get("name"): o.get("type", "") for o in names_only}
     for obj in objects:
         obj.set("type", types.get(obj.get("name"), "") or obj.get("type", ""))
-    return objects
+    return objects, files
 
 
 # Properties listed item by item instead (see read_shapes / read_constraints),
@@ -97,29 +102,44 @@ def read_properties(objects: list[ET.Element]) -> dict:
 
     Returns e.g. {"Pad": {"Length": ("10.0", "mm"), "Reversed": ("false", "")}}.
     """
+    return {
+        name: {key: value for part in parts.values() for key, value in part.items()}
+        for name, parts in read_parts(objects).items()
+    }
+
+
+def read_parts(objects: list[ET.Element]) -> dict:
+    """The same, but still grouped by the property each value came from.
+
+    One property can give several values: {"Placement": {"Placement x": ...}}.
+    """
     found = {}
     for obj in objects:
-        props = {}
         kind = type_name(obj.get("type", ""))
-        for prop in obj.findall("Properties/Property"):
-            name = prop.get("name", "")
-            ptype = prop.get("type", "")  # "" if missing, so it is always text
-            skip = name in SKIPPED_NAMES or name in LIST_CONTAINERS
-            if ptype in SKIPPED_TYPES or (name, ptype) in LISTED_ELSEWHERE or skip:
-                continue
-            tag = prop.find("*")  # "*" = its first child tag
-            if tag is not None and tag.tag == "PropertyPlacement":
-                props |= read_placement(name, tag)
-            elif tag is not None and tag.tag == "ExpressionEngine":
-                props |= read_formulas(tag)
-            elif tag is not None and tag.tag == "Cells":
-                props |= read_cells(tag)
-            elif tag is not None and ptype == "App::PropertyEnumeration":
-                props[name] = (read_enum(prop, kind, name), "")
-            else:
-                props[name] = (read_value(tag), UNITS_BY_TYPE.get(ptype, ""))
-        found[obj.get("name")] = props
+        found[obj.get("name", "")] = {
+            prop.get("name", ""): read_property(prop, kind)
+            for prop in obj.findall("Properties/Property")
+        }
     return found
+
+
+def read_property(prop: ET.Element, kind: str) -> dict:
+    """One property's readable values, or {} if it is skipped or listed elsewhere."""
+    name = prop.get("name", "")
+    ptype = prop.get("type", "")  # "" if missing, so it is always text
+    skip = name in SKIPPED_NAMES or name in LIST_CONTAINERS
+    if ptype in SKIPPED_TYPES or (name, ptype) in LISTED_ELSEWHERE or skip:
+        return {}
+    tag = prop.find("*")  # "*" = its first child tag
+    if tag is not None and tag.tag == "PropertyPlacement":
+        return read_placement(name, tag)
+    if tag is not None and tag.tag == "ExpressionEngine":
+        return read_formulas(tag)
+    if tag is not None and tag.tag == "Cells":
+        return read_cells(tag)
+    if tag is not None and ptype == "App::PropertyEnumeration":
+        return {name: (read_enum(prop, kind, name), "")}
+    return {name: (read_value(tag), UNITS_BY_TYPE.get(ptype, ""))}
 
 
 def read_tree(objects: list[ET.Element]) -> dict:
@@ -152,13 +172,16 @@ def read_tree(objects: list[ET.Element]) -> dict:
 
 def read_file(path: str | io.BytesIO, name: str = "") -> dict:
     """Read everything ycad compares from a .FCStd file."""
-    return read_model(load_objects(path, name))
+    objects, files = load_objects(path, name)
+    return read_model(objects, files)
 
 
-def read_model(objects: list[ET.Element]) -> dict:
+def read_model(objects: list[ET.Element], files: dict | None = None) -> dict:
     """Combine properties, shapes, constraints and the tree into one model."""
     return {
         "props": read_properties(objects),
+        "parts": read_parts(objects),
+        "raw": read_raw(objects, files),
         "shapes": read_shapes(objects),
         "constraints": read_constraints(objects),
         "tree": read_tree(objects),

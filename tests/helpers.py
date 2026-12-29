@@ -90,11 +90,13 @@ NICHE = FIXTURES / "bracket-v3-niche.FCStd"
 def niche_with(edit) -> dict:
     """Read the niche file after changing its Document.xml in memory."""
     with zipfile.ZipFile(NICHE) as z:
-        root = ET.fromstring(z.read("Document.xml"))
+        files = {name: z.read(name) for name in z.namelist()}
+    root = ET.fromstring(files["Document.xml"])
     edit(root.find("ObjectData"))
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as z:
-        z.writestr("Document.xml", ET.tostring(root))
+        for name, content in (files | {"Document.xml": ET.tostring(root)}).items():
+            z.writestr(name, content)
     out.seek(0)
     return read_file(out)
 

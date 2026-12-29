@@ -81,10 +81,11 @@ USAGE = """usage:
   git ycad diff file.FCStd          what changed since the last commit
   git ycad old.FCStd new.FCStd      compare two files
 options:
-  --decimals N                      decimals to show (or: git config ycad.decimals N)"""
+  --decimals N                      decimals to show (or: git config ycad.decimals N)
+  --all                             also list what is normally only counted"""
 
 
-def compare(args: list[str]) -> None:
+def compare(args: list[str], show_all: bool = False) -> None:
     """Read the two versions the arguments name, and print what changed."""
     if len(args) == 1:
         committed = git_version(args[0])
@@ -106,7 +107,7 @@ def compare(args: list[str]) -> None:
         new = read_file(args[1])
     else:
         raise YcadError(f"expected one or two files, got {len(args)}\n{USAGE}")
-    show_changes(old, new)
+    show_changes(old, new, show_all)
 
 
 def main() -> None:
@@ -119,8 +120,10 @@ def main() -> None:
     # The setting lives in values.py (ftm reads it there), so set it there:
     # like assigning a static field on another class in Java.
     values.DECIMALS = decimals_setting(args)
+    show_all = "--all" in args
+    args = [arg for arg in args if arg != "--all"]
     try:
-        compare(args)
+        compare(args, show_all)
     except YcadError as error:
         sys.exit(f"ycad: {error}")
     except Exception as error:  # a bug in ycad: say so plainly, not a traceback
