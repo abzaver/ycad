@@ -28,6 +28,27 @@ That installs `ycad` and `git-ycad`. Git finds `git-ycad` on its own, so `git yc
 | `git ycad diff --all part.FCStd` | also list what is normally only counted |
 | `git config ycad.decimals 3` | save a decimals setting for this repo (add `--global` for every repo) |
 
+### Plain `git diff`, between any two commits
+
+Tell git once to use ycad for FreeCAD files:
+
+```bash
+git config --global diff.ycad.command "git-ycad driver"
+echo "*.FCStd diff=ycad" >> .gitattributes
+```
+
+Then git picks the versions, and ycad shows them:
+
+| Command | What it compares |
+| --- | --- |
+| `git diff` | the last `git add` with the files on disk |
+| `git diff --staged` | the last commit with what is staged |
+| `git diff v1 v2 -- part.FCStd` | any two commits, tags or branches |
+| `git show --ext-diff <commit>` | what one commit changed |
+| `git log -p --ext-diff part.FCStd` | the whole history of a design |
+
+`git show` and `git log` need `--ext-diff`: git leaves outside tools off there by default.
+
 Numbers show 2 decimals by default, like FreeCAD's display.
 
 **Tip:** FreeCAD writes a `.FCBak` backup next to every file it saves. Add `*.FCBak` to your `.gitignore`.
@@ -102,8 +123,7 @@ docs/demo.svg         the picture at the top
 
 ## What's next
 
-- Compare against any commit, and `git ycad log` to see a design's history
-- Plain `git diff` and `git log -p` showing ycad's output automatically, through git's textconv
+- `git ycad log` to see a design's history
 - More CAD formats and file types beyond FreeCAD's `.FCStd`, so ycad works for more people
 - No colour codes when the output goes to a file or another program
 - Stable edge names, so a fillet's edges don't seem to change when an earlier feature does

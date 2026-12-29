@@ -8,7 +8,7 @@ import os
 import subprocess
 import sys
 
-from ycad import values
+from ycad import output, values
 from ycad.fcstd import YcadError, read_file, read_model
 from ycad.output import show_changes
 
@@ -110,8 +110,44 @@ def compare(args: list[str], show_all: bool = False) -> None:
     show_changes(old, new, show_all)
 
 
+def use_color() -> bool:
+    """Colours for a person: on a terminal, or in the pager git opens for one."""
+    if "NO_COLOR" in os.environ:
+        return False
+    return sys.stdout.isatty() or os.environ.get("GIT_PAGER_IN_USE") == "true"
+
+
+def git_driver(args: list[str]) -> None:
+    """Print one file's changes for git itself (diff.ycad.command).
+
+    Git picks the two versions and passes: path, old file, old hash, old mode,
+    new file, new hash, new mode (and two more for a rename). The missing side
+    of a new or deleted file is /dev/null.
+    """
+    path = args[0]
+    print(f"=== {path}" + (f" → {args[7]}" if len(args) > 7 else ""))
+    if len(args) < 7:  # git passes only the path while a merge is unresolved
+        print("unmerged: pick one version first")
+        return
+    try:
+        old, new = (
+            read_model([]) if file == os.devnull else read_file(file, path)
+            for file in (args[1], args[4])
+        )
+    except YcadError as error:  # git stops at the first failure: explain, go on
+        print(f"ycad: {error}")
+        return
+    show_changes(old, new)
+
+
 def main() -> None:
     args = sys.argv[1:]
+    if args and args[0] == "driver":
+        values.DECIMALS = decimals_setting([])
+        if not use_color():
+            output.RED = output.GREEN = output.RESET = ""
+        git_driver(args[1:])
+        return
     if args and args[0] == "diff":
         args = args[1:]
     if not args or args[0] in ("-h", "--help"):
