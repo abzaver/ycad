@@ -117,6 +117,18 @@ def use_color() -> bool:
     return sys.stdout.isatty() or os.environ.get("GIT_PAGER_IN_USE") == "true"
 
 
+def all_setting() -> bool:
+    """Is ycad.all on in git config? `git diff` has no room for ycad's own flags,
+    but `git -c ycad.all=true diff` passes this one along."""
+    result = subprocess.run(
+        ["git", "config", "--type=bool", "--get", "ycad.all"],
+        capture_output=True,
+        text=True,
+        check=False,  # "not set" is a normal answer, not an error
+    )
+    return result.stdout.strip() == "true"
+
+
 def git_driver(args: list[str]) -> None:
     """Print one file's changes for git itself (diff.ycad.command).
 
@@ -137,7 +149,7 @@ def git_driver(args: list[str]) -> None:
     except YcadError as error:  # git stops at the first failure: explain, go on
         print(f"ycad: {error}")
         return
-    show_changes(old, new)
+    show_changes(old, new, all_setting())
 
 
 def main() -> None:
@@ -146,6 +158,7 @@ def main() -> None:
         values.DECIMALS = decimals_setting([])
         if not use_color():
             output.RED = output.GREEN = output.RESET = ""
+        output.LIST_HINT = "To list them: git -c ycad.all=true diff ..."
         git_driver(args[1:])
         return
     if args and args[0] == "diff":

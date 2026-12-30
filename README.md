@@ -47,6 +47,8 @@ Then git picks the versions, and ycad shows them:
 | `git show --ext-diff <commit>` | what one commit changed |
 | `git log -p --ext-diff part.FCStd` | the whole history of a design |
 
+To list what is normally only counted, put the setting before the command: `git -c ycad.all=true diff`.
+
 `git show` and `git log` need `--ext-diff`: git leaves outside tools off there by default.
 
 Numbers show 2 decimals by default, like FreeCAD's display.
@@ -97,7 +99,7 @@ An `.FCStd` file is a zip. Inside, `Document.xml` is the design recipe: every ob
 
 ```bash
 uv sync
-uv run pytest                                  # 86 tests
+uv run pytest                                  # 89 tests
 uv run ruff check . && uv run ruff format --check .
 ```
 

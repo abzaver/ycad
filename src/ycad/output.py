@@ -21,6 +21,10 @@ RESET = "\033[0m"
 ARROW = "→"
 
 
+# How to see what the last line only counts. It differs when git runs ycad.
+LIST_HINT = "Use --all to list them."
+
+
 INDENT = "    "  # one level of the tree: 4 spaces, easy to follow by eye
 
 
@@ -461,10 +465,10 @@ def show_changes(old: dict, new: dict, show_all: bool = False) -> None:
     if many:
         first = ", ".join(labels_of(new)[n] for n in shapes[:MANY_SHAPES])
         blocks.append(
-            f"Imported shapes changed: {len(shapes)} ({first}...). Use --all to list them."
+            f"Imported shapes changed: {len(shapes)} ({first}...). {LIST_HINT}"
         )
     if hidden:
         counts = ", ".join(f"{reason}: {n}" for reason, n in hidden.items())
-        blocks.append(f"Not shown: {counts}. Use --all to list them.")
+        blocks.append(f"Not shown: {counts}. {LIST_HINT}")
     if blocks:
         print("\n\n".join(blocks))

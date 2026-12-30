@@ -46,6 +46,15 @@ def test_staged_and_unstaged_changes(git):
     assert "Radius: 5.32 → 11.09 mm" in git("diff", "--staged")
 
 
+def test_hidden_changes_can_be_listed(git):
+    printed = git("diff", "HEAD~1", "HEAD")
+    assert "To list them: git -c ycad.all=true diff" in printed
+    assert "(computed shapes)" not in printed
+    printed = git("-c", "ycad.all=true", "diff", "HEAD~1", "HEAD")
+    assert "Shape: changed (computed shapes)" in printed
+    assert "Not shown" not in printed
+
+
 def test_history_of_a_file(git):
     printed = git("log", "-p", "--ext-diff", "--", "bracket.FCStd")
     assert "Radius: 11.09 → 5.32 mm" in printed

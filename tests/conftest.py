@@ -10,10 +10,10 @@ from ycad import output, values
 @pytest.fixture(autouse=True)
 def plain_git_config(monkeypatch):
     """Ignore the computer's own git settings (like a global ycad.decimals),
-    and put DECIMALS and the colours back after each test, so every test
+    and put DECIMALS and the output settings back after each test, so every test
     starts the same."""
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setattr(values, "DECIMALS", 2)
-    for color in ("RED", "GREEN", "RESET"):
-        monkeypatch.setattr(output, color, getattr(output, color))
+    for name in ("RED", "GREEN", "RESET", "LIST_HINT"):
+        monkeypatch.setattr(output, name, getattr(output, name))
