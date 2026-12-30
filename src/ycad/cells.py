@@ -8,6 +8,30 @@ from difflib import SequenceMatcher
 CELL = re.compile(r"Cell ([A-Z]+)(\d+)( \(.*\))?$")
 
 
+def reading_order(key: str) -> tuple:
+    """Sort properties by name, but cells as you read them: A2 before A10."""
+    if cell := CELL.match(key.replace("Old cell", "Cell")):
+        return (key.split(" ")[0], int(cell[2]), len(cell[1]), cell[1])
+    return (key, 0, 0, "")
+
+
+def with_row_name(key: str, props: dict) -> str:
+    """Say which dimension a cell without an alias belongs to.
+
+    A note next to a value has only an address: "Cell C10" becomes
+    "Cell C10 (Pin_D_Small)" when that is the one alias in its row.
+    """
+    cell = CELL.match(key)
+    if not cell or cell[3]:
+        return key
+    aliases = [
+        other[3]
+        for other in map(CELL.match, props)
+        if other and other[2] == cell[2] and other[3]
+    ]
+    return key + aliases[0] if len(aliases) == 1 else key
+
+
 def rows_of(props: dict) -> dict[int, tuple]:
     """What identifies each row: its aliases, or its text if it has none."""
     aliases: dict[int, list] = {}

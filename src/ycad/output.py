@@ -5,7 +5,7 @@ names, red -> green values and one-line summaries of added things.
 import re
 from collections import Counter
 
-from ycad.cells import line_up
+from ycad.cells import line_up, reading_order, with_row_name
 from ycad.raw import TOO_SMALL, is_same, looks_same
 from ycad.values import friendly, ftm
 
@@ -141,7 +141,7 @@ def changed_lines(
     inherited = inherited or {}
     lines = []
     keys = [*before, *(k for k in after if k not in before)]
-    for key in keys if keep_order else sorted(keys):
+    for key in keys if keep_order else sorted(keys, key=reading_order):
         if key == "Label":  # renames are shown on the object's own line
             continue
         old_value, unit = before.get(key, (None, ""))
@@ -160,7 +160,7 @@ def changed_lines(
         if key not in after:
             new_text, tail = "(none)", ""
         line = (
-            f"{INDENT * depth}{friendly(key)}: {RED}{old_text}{RESET} "
+            f"{INDENT * depth}{friendly(with_row_name(key, after))}: {RED}{old_text}{RESET} "
             f"{ARROW} {GREEN}{new_text}{RESET} {tail}"
         )
         lines.append(line.rstrip())

@@ -38,7 +38,7 @@ def test_deleted_row_is_the_only_change(capsys):
 def test_inserted_row_is_the_only_change(capsys):
     printed = diff(capsys, [ROWS[0], "Angle | 45 | a", *ROWS[1:]])
     assert printed.splitlines()[1:] == [
-        "    Cell A2: (none) → Angle",
+        "    Cell A2 (a): (none) → Angle",
         "    Cell B2 (a): (none) → 45",
     ]
 
@@ -58,6 +58,20 @@ def test_no_row_is_lost_when_places_are_swapped(capsys):
 def test_edited_text_stays_one_change(capsys):
     printed = diff(capsys, [ROWS[0], "Bores", *ROWS[2:]])
     assert printed == "Params\n    Cell A2: Holes → Bores\n"
+
+
+def test_cells_come_in_reading_order(capsys):
+    rows = [f"text {n}" for n in range(1, 12)]
+    show_changes(sheet(rows), sheet([row.upper() for row in rows]))
+    printed = capsys.readouterr().out.splitlines()[1:]
+    assert [line.split(":")[0].strip() for line in printed] == [
+        f"Cell A{n}" for n in range(1, 12)
+    ]
+
+
+def test_note_is_named_after_its_row(capsys):
+    printed = diff(capsys, ["Breadth | 10 | w", *ROWS[1:]])
+    assert printed == "Params\n    Cell A1 (w): Width → Breadth\n"
 
 
 def test_moved_row_is_counted(capsys):
